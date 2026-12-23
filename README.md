@@ -20,6 +20,7 @@ Self-hosted email image-load tracking with Apple Mail helpers, a dashboard, prox
 ## Run with Docker
 
 ```sh
+mkdir -p geoip
 cp .env.example .env
 # Generate a key with: openssl rand -hex 32
 # Put it in .env as SET_API_KEY=...
@@ -54,7 +55,7 @@ The API exposes `POST /messages`, `GET /stats`, `GET /stats/{id}`, `GET /dashboa
 
 ## Local location maps
 
-Run `python scripts/download_geoip.py` to install the current free DB-IP City Lite database under ignored `geoip/`, then set `SET_GEOIP_DB_PATH=/geoip/city.mmdb` in `.env` and restart the service. Review the [DB-IP license](https://db-ip.com/db/download/ip-to-city-lite); required attribution appears on map pages. Refresh the monthly snapshot regularly. GeoIP data is not included in the repository or image.
+With uv installed, run `uv run --extra geoip python scripts/download_geoip.py` to install the current free DB-IP City Lite database under ignored `geoip/`, then set `SET_GEOIP_DB_PATH=/geoip/city.mmdb` in `.env` and restart the service. Review the [DB-IP license](https://db-ip.com/db/download/ip-to-city-lite); required attribution appears on map pages. Refresh the monthly snapshot regularly. GeoIP data is not included in the repository or image.
 
 The offline basemap is packaged with source attribution in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Missing coordinates and messages without counted loads show an explicit empty state.
 

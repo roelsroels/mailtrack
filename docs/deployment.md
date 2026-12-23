@@ -45,7 +45,7 @@ Do not assume a repository commit or passing vulnerability scan updates the runn
 
 Apple relay data is a packaged snapshot; refresh with `python scripts/refresh_apple_relays.py`, inspect the data/provenance diff, run checks, then rebuild. A stale snapshot can leave newer privacy relay fetches ambiguous; these remain uncounted. No per-request network lookup is performed.
 
-Optional GeoIP data is downloaded into ignored `geoip/`. Refresh with `python scripts/download_geoip.py --expected-sha1 PUBLISHED_UNCOMPRESSED_MMDB_SHA1`, using the publisher's checksum for the selected monthly MMDB release. Set `SET_GEOIP_DB_PATH=/geoip/city.mmdb`; recreate the service after replacing the file so the reader reopens it. Review DB-IP's license and attribution requirements. Neither the database nor any credentials belong in Git.
+Optional GeoIP data is downloaded into ignored `geoip/`. Refresh with `uv run --extra geoip python scripts/download_geoip.py --expected-sha1 PUBLISHED_UNCOMPRESSED_MMDB_SHA1`, using the publisher's checksum for the selected monthly MMDB release. Set `SET_GEOIP_DB_PATH=/geoip/city.mmdb`; recreate the service after replacing the file so the reader reopens it. Review DB-IP's license and attribution requirements. Neither the database nor any credentials belong in Git.
 
 ## Limits and diagnosis
 
