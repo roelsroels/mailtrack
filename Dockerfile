@@ -8,7 +8,9 @@ WORKDIR /app
 COPY requirements.lock ./
 RUN pip install --no-cache-dir "pip==26.3.1" \
     && pip install --no-cache-dir --require-hashes -r requirements.lock \
-    && pip check
+    && pip check \
+    && python -m pip uninstall --yes pip \
+    && rm -rf /usr/local/lib/python3.12/ensurepip
 COPY smart_email_tracker/ ./smart_email_tracker/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 ENV SET_DATABASE_URL=sqlite:////data/tracker.db \

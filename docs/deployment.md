@@ -54,3 +54,5 @@ Proxy/shared-egress locations cannot identify a person's actual position. Existi
 To diagnose missing reads, compare the received `.eml` HTML, request events, proxy filtering and client/network errors. A missing backend event may be a client block, cached proxy response, DNS/TLS failure or edge rejection; it does not prove a classifier defect. Browser `ERR_FAILED` and an installed blocker alone do not identify the cause. Do not disable recipient protections or broaden CORS/allowed methods without relevant evidence.
 
 Keep any diagnostic HTTP logging narrowly scoped and temporary. Do not record API keys, cookies or complete browser HAR files. Never open a live pixel URL merely to check statistics: it can add a synthetic load.
+
+The runtime image removes pip and ensurepip after installing the locked dependencies. Packaging/bootstrap tools are needed only during the image build, not by the service; removing the complete tools also removes their vendored components and manifests. Dependency updates are performed by rebuilding the image rather than installing into a running container.
