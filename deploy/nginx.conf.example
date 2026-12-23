@@ -32,6 +32,11 @@ server {
     access_log off;
     error_log /var/log/nginx/tracker.example.com_error.log warn;
 
+    location = /robots.txt {
+        alias /var/www/mailtrack/robots.txt;
+        default_type text/plain;
+    }
+
     location ~ "^/pixel/[a-f0-9]{32}\.gif$" {
 
         if ($request_method != GET) {

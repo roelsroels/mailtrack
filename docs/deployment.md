@@ -7,7 +7,7 @@ The example is intentionally restrictive: only GET requests to 32-character hexa
 1. Point your public hostname at the host and provision its TLS certificate.
 2. Install `deploy/nginx-rate-limits.conf` in NGINX's `http` context.
 3. Adapt `deploy/nginx.conf.example`: hostname, certificate paths, and the documentation-only `192.0.2.0/24` management CIDR must be replaced with your trusted subnet. Do not remove the management access restrictions to make remote dashboards work; use your trusted network or VPN.
-4. Install `deploy/dashboard.html` at `/var/www/mailtrack/dashboard.html`.
+4. Install `deploy/dashboard.html` at `/var/www/mailtrack/dashboard.html` and `smart_email_tracker/robots.txt` at `/var/www/mailtrack/robots.txt`.
 5. Create `/etc/nginx/mailtrack-dashboard-key.conf` privately, containing `proxy_set_header X-API-Key "YOUR_ACTUAL_KEY";`. Restrict it to root (mode 0600). Do not commit it. The central page needs this server-side injection; the browser never receives the key.
 6. Set `SET_TRUST_PROXY_HEADERS=true` in the service's private `.env` only when this trusted proxy overwrites forwarding headers and direct client access to the application port is prevented.
 7. Run `nginx -t`, reload NGINX, and verify both public pixel delivery and denial of management access from an untrusted network.
