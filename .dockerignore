@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+data
+geoip
+backups
+.backups
+.venv
+**/__pycache__
+**/*.pyc
+**/._*
+**/node_modules
+.pytest_cache
+.ruff_cache
+*.db
+*.eml
+*.log

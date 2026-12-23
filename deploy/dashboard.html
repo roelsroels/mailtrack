@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MailTrack</title>
+<style>
+:root {
+    color-scheme: light dark;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    --border: rgba(128,128,128,.25);
+    --muted: #888;
+    --green: #229954;
+    --blue: #4285f4;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px; }
+main { max-width: 1400px; margin: auto; }
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+h1 { margin-bottom: 4px; }
+.muted { color: var(--muted); font-size: 13px; }
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+    gap: 16px;
+    margin: 28px 0;
+}
+.metric {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.metric strong {
+    display: block;
+    font-size: 30px;
+    margin-top: 8px;
+}
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td {
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+th {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.retrieved { color: var(--green); }
+button {
+    padding: 8px 14px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: inherit;
+}
+button:disabled { opacity: .4; cursor: default; }
+footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+}
+#error { color: #d44; }
+@media(max-width: 700px) {
+    body { padding: 16px; }
+    th,td { padding: 10px 8px; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+    <div>
+        <h1>MailTrack</h1>
+        <div class="muted">Self-hosted image-load tracking</div>
+    </div>
+    <button id="refresh">Refresh</button>
+</header>
+
+<section class="metrics">
+    <div class="metric">
+        Registered messages
+        <strong id="total">—</strong>
+    </div>
+    <div class="metric">
+        Pixel retrieved (page)
+        <strong id="retrieved">—</strong>
+    </div>
+    <div class="metric">
+        No signal (page)
+        <strong id="pending">—</strong>
+    </div>
+    <div class="metric">
+        Counted reads (page)
+        <strong id="reads">—</strong>
+    </div>
+</section>
+
+<p id="error" role="alert"></p>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+    <th>Subject / Recipient</th>
+    <th>Registered</th>
+    <th>Status</th>
+    <th>First counted read</th>
+    <th>Requests</th>
+    <th>Reads</th>
+</tr>
+</thead>
+<tbody id="messages"></tbody>
+</table>
+</div>
+
+<footer>
+    <span id="updated" class="muted"></span>
+    <div>
+        <button id="previous">Previous</button>
+        <span id="page"></span>
+        <button id="next">Next</button>
+    </div>
+</footer>
+
+<p class="muted">
+    Automatically refreshed every 30 seconds.
+    Image retrieval does not establish human reading.
+</p>
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const limit = 50;
+let offset = 0;
+let loading = false;
+
+function date(value) {
+    if (!value) return "—";
+
+    const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+        ? value : value + "Z";
+
+    return new Date(timestamp).toLocaleString();
+}
+
+function cell(row, value, className) {
+    const td = row.insertCell();
+    td.textContent = value;
+    if (className) td.className = className;
+    return td;
+}
+
+async function refresh() {
+    if (loading) return;
+    loading = true;
+    $("error").textContent = "";
+
+    try {
+        const response = await fetch(
+            "/dashboard-data?limit=" + limit + "&offset=" + offset,
+            {cache: "no-store"}
+        );
+
+        if (!response.ok)
+            throw new Error("HTTP " + response.status);
+
+        const data = await response.json();
+        const items = data.items;
+
+        $("total").textContent = data.total;
+        $("retrieved").textContent =
+            items.filter(m => m.total_requests > 0).length;
+        $("pending").textContent =
+            items.filter(m => m.total_requests === 0).length;
+        $("reads").textContent =
+            items.reduce((n,m) => n + m.distinct_reads, 0);
+
+        $("messages").replaceChildren();
+
+        for (const m of items) {
+            const row = $("messages").insertRow();
+            const info = row.insertCell();
+
+            const link = document.createElement("a");
+            link.textContent = m.subject || "(No subject)";
+
+            if (/^[a-f0-9]{32}$/.test(m.tracking_id)) {
+                link.href = "/dashboard/" + m.tracking_id;
+            }
+
+            const recipient = document.createElement("div");
+            recipient.className = "muted";
+            recipient.textContent = m.recipient || "";
+
+            info.append(link, recipient);
+
+            cell(row, date(m.sent_at));
+
+            cell(
+                row,
+                m.distinct_reads > 0 ? "Counted image load" :
+                    (m.requests_by_classification?.apple_mpp === m.total_requests && m.total_requests > 0
+                        ? "Apple privacy fetch" :
+                        (m.total_requests > 0 ? "Filtered / ambiguous fetch" : "No signal")),
+                m.total_requests > 0 ? "retrieved" : "muted"
+            );
+
+            cell(row, date(m.first_read_at));
+            cell(row, m.total_requests);
+            cell(row, m.distinct_reads);
+        }
+
+        $("previous").disabled = offset === 0;
+        $("next").disabled = offset + limit >= data.total;
+
+        $("page").textContent =
+            (data.total ? offset + 1 : 0) + "–" +
+            Math.min(offset + items.length, data.total) +
+            " of " + data.total;
+
+        $("updated").textContent =
+            "Updated: " + new Date().toLocaleTimeString();
+
+    } catch (error) {
+        $("error").textContent =
+            "Unable to retrieve statistics: " + error.message;
+    } finally {
+        loading = false;
+    }
+}
+
+$("refresh").onclick = refresh;
+
+$("previous").onclick = () => {
+    offset = Math.max(0, offset - limit);
+    refresh();
+};
+
+$("next").onclick = () => {
+    offset += limit;
+    refresh();
+};
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

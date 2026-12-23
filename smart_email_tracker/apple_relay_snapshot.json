@@ -1,0 +1,9 @@
+{
+  "source": "https://mask-api.icloud.com/egress-ip-ranges.csv",
+  "fetched_on": "2026-12-23",
+  "raw_sha256": "19a3bdc1605756e86c479d989b41649be0d65419d45ed3f4d9a7488af676afe7",
+  "networks_sha256": "8fb58ee066901c5ab0c85b7e0216e857bd46057e2b15bde725ed5ee979e3fdd7",
+  "raw_networks": 285229,
+  "collapsed_networks": 13963,
+  "note": "Validated CIDRs, collapsed IPv4 and IPv6 separately. Runtime does not fetch external data."
+}

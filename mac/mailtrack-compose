@@ -1,0 +1,211 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+BASE="${MAILTRACK_BASE_URL:?Set MAILTRACK_BASE_URL to your HTTPS tracker origin}"
+BASE="${BASE%/}"
+case "$BASE" in https://*) ;; *) echo "MAILTRACK_BASE_URL must use HTTPS" >&2; exit 1 ;; esac
+KEYCHAIN_SERVICE="${MAILTRACK_KEYCHAIN_SERVICE:-mailtrack}"
+PYTHON_BIN="${MAILTRACK_PYTHON:-python3}"
+export MAILTRACK_BASE_URL="$BASE"
+STATE_DIR="$HOME/Library/Application Support/MailTrack/drafts"
+
+# Retrieve the selected draft.
+METADATA="$(/usr/bin/osascript \
+    "$HOME/bin/mailtrack-draft.applescript")"
+
+[[ "$METADATA" == *$'\n'* ]] || exit 1
+
+DRAFT_ID="${METADATA%%$'\n'*}"
+METADATA="${METADATA#*$'\n'}"
+
+[[ "$METADATA" == *$'\n'* ]] || exit 1
+
+RECIPIENT="${METADATA%%$'\n'*}"
+SUBJECT="${METADATA#*$'\n'}"
+
+[[ "$DRAFT_ID" =~ ^[0-9]+$ ]] || exit 1
+[[ -n "$RECIPIENT" ]] || exit 1
+
+# Check the saved draft for existing tracking URLs.
+if ! EMBEDDED_IDS="$("$PYTHON_BIN" - "$DRAFT_ID" <<'PYTHON'
+import re
+import os
+import sys
+import subprocess
+from email import policy
+from email.parser import BytesParser
+
+script = """
+on run argv
+    set draftID to (item 1 of argv) as integer
+    tell application "Mail"
+        set msg to first message of drafts mailbox whose id is draftID
+        return source of msg
+    end tell
+end run
+"""
+
+raw = subprocess.check_output(
+    ["/usr/bin/osascript", "-e", script, sys.argv[1]],
+    timeout=30
+)
+
+if not raw.strip():
+    raise RuntimeError("Empty draft source")
+
+message = BytesParser(policy=policy.default).parsebytes(raw)
+
+ids = set()
+readable_parts = 0
+
+for part in message.walk():
+    if part.get_content_type() in ("text/html", "text/plain"):
+        payload = part.get_payload(decode=True)
+
+        if payload is None:
+            continue
+
+        readable_parts += 1
+
+        ids.update(re.findall(
+            re.escape(os.environ["MAILTRACK_BASE_URL"].encode()) + rb"/pixel/([a-f0-9]{32})\.gif",
+            payload
+        ))
+
+if not readable_parts:
+    raise RuntimeError("No readable message body")
+
+for tracking_id in sorted(ids):
+    print(tracking_id.decode())
+PYTHON
+)"; then
+    /usr/bin/osascript -e '
+        display dialog "Unable to inspect the saved draft. Save the message and try again. No tracking record has been created." with title "MailTrack" buttons {"OK"} default button "OK"
+    '
+    exit 1
+fi
+
+if [[ -n "$EMBEDDED_IDS" ]]; then
+    /usr/bin/osascript -e '
+        display dialog "This draft already contains a MailTrack tracking URL. No new registration has been created. Do not paste another tracking pixel." with title "MailTrack" buttons {"OK"} default button "OK"
+    '
+    exit 0
+fi
+
+
+# Prepare private local state.
+mkdir -p "$STATE_DIR"
+chmod 0700 "$STATE_DIR"
+
+STATE_FILE="$STATE_DIR/$DRAFT_ID"
+
+# Prevent concurrent registration.
+LOCK_DIR="$STATE_DIR/.lock"
+
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo "Another MailTrack invocation is running, or a stale lock exists."
+    exit 1
+fi
+
+trap 'rmdir "$LOCK_DIR"' EXIT
+
+# Fingerprint the metadata without storing recipient
+# or subject in the local state file.
+FINGERPRINT="$(
+    printf '%s\0%s\0%s' \
+        "$DRAFT_ID" "$RECIPIENT" "$SUBJECT" |
+    /usr/bin/shasum -a 256 |
+    /usr/bin/awk '{print $1}'
+)"
+
+if [[ -f "$STATE_FILE" ]]; then
+
+    read -r SAVED_FINGERPRINT TRACKING_ID < "$STATE_FILE"
+
+    if [[ "$SAVED_FINGERPRINT" != "$FINGERPRINT" ]]; then
+        /usr/bin/osascript -e '
+            display dialog "The recipient or subject has changed since tracking was registered. No new tracking record has been created." with title "MailTrack" buttons {"OK"} default button "OK"
+        '
+        exit 1
+    fi
+
+    [[ "$TRACKING_ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
+
+    echo "Reusing existing tracking ID: $TRACKING_ID"
+
+else
+
+    API_KEY="$(security find-generic-password \
+        -a "$(id -un)" \
+        -s "$KEYCHAIN_SERVICE" \
+        -w)"
+
+    PAYLOAD="$(osascript -l JavaScript -e '
+        function run(a) {
+            return JSON.stringify({
+                recipient: a[0],
+                subject: a[1]
+            });
+        }
+    ' "$RECIPIENT" "$SUBJECT")"
+
+    RESULT="$(
+        printf 'X-API-Key: %s\n' "$API_KEY" |
+        curl -4 -fsS \
+            --connect-timeout 5 \
+            --max-time 10 \
+            -H @- \
+            -H 'Content-Type: application/json' \
+            --data-binary "$PAYLOAD" \
+            "$BASE/messages"
+    )"
+
+    unset API_KEY
+
+    TRACKING_ID="$(osascript -l JavaScript -e '
+        function run(a) {
+            return JSON.parse(a[0]).tracking_id;
+        }
+    ' "$RESULT")"
+
+    [[ "$TRACKING_ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
+
+    # Store registration atomically before preparing
+    # the clipboard.
+    TEMP_FILE="$(mktemp "$STATE_DIR/.draft.XXXXXXXX")"
+
+    printf '%s %s\n' \
+        "$FINGERPRINT" "$TRACKING_ID" > "$TEMP_FILE"
+
+    chmod 0600 "$TEMP_FILE"
+    mv "$TEMP_FILE" "$STATE_FILE"
+
+    echo "Registered new tracking ID: $TRACKING_ID"
+
+fi
+
+# Prepare tracking HTML.
+osascript -l JavaScript -e '
+function run(a) {
+    ObjC.import("AppKit");
+
+    var html =
+        "<span style=\"font-size:10px;color:#777777\">" +
+        "This message includes an image-load receipt." +
+        "</span>" +
+        "<img src=\"" + a[0] + "\" " +
+        "width=\"1\" height=\"1\" alt=\"\">";
+
+    var pb = $.NSPasteboard.generalPasteboard;
+
+    pb.clearContents;
+
+    if (!pb.setStringForType($(html), $("public.html"))) {
+        throw new Error("Unable to update clipboard");
+    }
+}
+' "$BASE/pixel/$TRACKING_ID.gif"
+
+echo "Tracking HTML copied. Paste only if not already inserted."
+echo "Dashboard: $BASE/dashboard/$TRACKING_ID"
