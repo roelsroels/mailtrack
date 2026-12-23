@@ -34,6 +34,8 @@ The production image runs as UID/GID 10001, with a read-only root filesystem, al
 
 See [deployment and maintenance](docs/deployment.md), [configuration](docs/configuration.md), [Mac setup](mac/README.md) and [privacy/security](SECURITY.md).
 
+`/robots.txt` asks all compliant crawlers to avoid the entire site (`User-agent: *`, `Disallow: /`). This is advisory; authentication, network restrictions and rate limits provide access protection.
+
 ## Register a message
 
 ```sh

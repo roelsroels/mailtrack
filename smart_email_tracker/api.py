@@ -4,6 +4,7 @@ import html
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request, Response, Security
@@ -87,6 +88,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def require_api_key(key: str | None = Security(_api_key_header)):
         if settings.api_key is not None and key != settings.api_key:
             raise HTTPException(status_code=401, detail="invalid or missing API key")
+
+    @app.get("/robots.txt", include_in_schema=False)
+    def robots():
+        return Response(
+            content=Path(__file__).with_name("robots.txt").read_text(),
+            media_type="text/plain",
+        )
 
     @app.get("/health")
     def health():
